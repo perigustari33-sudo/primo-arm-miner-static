@@ -27,20 +27,29 @@ jobs:
 
       - name: Build musl 1.2.5 dari sumber
         # KUNCI: musl >= 1.2.6 memanggil set_robust_list saat startup, yang
-        # di-trap oleh seccomp Android 13 menjadi SIGSYS ("Bad system call").
+        # di-trap oleh seccomp Android menjadi SIGSYS ("Bad system call").
         # 1.2.5 tidak memanggil syscall tersebut. Harus rebuild dari source,
         # bukan sekadar ganti file libc (musl sudah static link ke setiap binary).
         run: |
+          set -e
           MUSL_VER=1.2.5
           MUSL_PREFIX=/usr/local/musl-1.2.5
           mkdir -p /tmp/musl-build && cd /tmp/musl-build
           wget -qO- "https://musl.libc.org/releases/musl-${MUSL_VER}.tar.gz" | tar xz
           cd "musl-${MUSL_VER}"
-          ./configure --prefix="$MUSL_PREFIX" --disable-shared
+          # JANGAN pakai --disable-shared: musl membutuhkan libc.so untuk
+          # membangun wrapper musl-gcc dan untuk beberapa tahap build dependensi.
+          # Binary akhir tetap static karena -static di LDFLAGS proyek utama.
+          ./configure --prefix="$MUSL_PREFIX"
           make -j$(nproc)
           sudo make install
           # Verifikasi versi: harus "Version 1.2.5"
           "$MUSL_PREFIX/lib/libc.so" 2>&1 | grep -i version
+          # Verifikasi musl-gcc ada dan bisa mengompilasi
+          ls -la "$MUSL_PREFIX/bin/musl-gcc"
+          echo 'int main(void){return 0;}' > /tmp/t.c
+          "$MUSL_PREFIX/bin/musl-gcc" /tmp/t.c -o /tmp/t -static
+          /tmp/t
 
       - name: Buat wrapper musl-clang (pakai musl 1.2.5)
         # JANGAN pakai musl-gcc -print-file-name=include: itu mengembalikan
@@ -149,7 +158,7 @@ jobs:
 
       - name: Verifikasi musl 1.2.5 (tanpa set_robust_list)
         # Cek versi musl yang tertaut, dan pastikan tidak ada set_robust_list
-        # yang bisa memicu SIGSYS di Android 13.
+        # yang bisa memicu SIGSYS di Android.
         run: |
           strings primo-arm-miner | grep -E "musl.*1\.2\.[0-9]" || true
           readelf -V primo-arm-miner 2>/dev/null | grep -i musl || true
@@ -158,7 +167,7 @@ jobs:
             COUNT=$(qemu-aarch64 -strace ./primo-arm-miner --version 2>&1 | grep -c set_robust_list || true)
             echo "set_robust_list count: $COUNT"
             if [ "$COUNT" -ne 0 ]; then
-              echo "GAGAL: masih ada set_robust_list, Android 13 akan SIGSYS"
+              echo "GAGAL: masih ada set_robust_list, Android akan SIGSYS"
               exit 1
             fi
           fi
