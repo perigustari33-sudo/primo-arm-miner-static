@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 PrimoLab (primolab.dev)
+# Part of Primo ARM Miner. Additional terms under section 7 of the GNU GPL
+# version 3 apply to this file: see the NOTICE file.
+
+name: release
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build in Debian 11 container (glibc 2.31 floor)
+        run: |
+          chmod -R a+w "$PWD"
+          docker run --rm -v "$PWD:/repo" -w /repo debian:11 bash -c "
+            set -e
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends \
+              ca-certificates wget make libcurl4-openssl-dev libjansson-dev
+            wget -qO /etc/apt/trusted.gpg.d/llvm.asc https://apt.llvm.org/llvm-snapshot.gpg.key
+            echo 'deb http://apt.llvm.org/bullseye/ llvm-toolchain-bullseye-16 main' \
+              > /etc/apt/sources.list.d/llvm.list
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends clang-16 lld-16
+            make -j\$(nproc) PRIMO_LINKER=lld-16 LDFLAGS="-static"
+          "
+
+      - name: Smoke test (newer-glibc host also proves forward compat)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libcurl4 libjansson4
+          ./primo-arm-miner --version
+          # Runner cores (Neoverse) have the required AES/PMULL/SHA2 crypto
+          # extensions. A short scrypt benchmark exercises the startup
+          # self-test (SoA-4 vs reference cross-check) plus real hashing.
+          timeout 25 ./primo-arm-miner --benchmark -a scrypt -t 2 2>&1 | tee smoke.log || true
+          grep -q "Scrypt self-test passed" smoke.log
+          timeout 20 ./primo-arm-miner --benchmark -a verus -t 2 2>&1 | tee smoke2.log || true
+          grep -Eq "Hashrate: [0-9]" smoke2.log
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          tar -czf dist/primo-arm-miner-linux-arm64.tar.gz \
+            primo-arm-miner LICENSE NOTICE README.md CONFIG_EXAMPLES.md \
+            PROVENANCE.md LICENSES
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: primo-arm-miner-linux-arm64
+          path: dist/primo-arm-miner-linux-arm64.tar.gz
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/primo-arm-miner-linux-arm64.tar.gz
+
+  android-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build and smoke test inside Termux container
+        run: |
+          # termux-docker provides a real Termux userland (bionic libc, pkg).
+          # Native arm64 host, so no qemu emulation.
+          chmod -R a+w "$PWD"
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            termux/termux-docker:aarch64 \
+            bash -lc "
+              yes | pkg update || true
+              export LDFLAGS="-static"
+              bash build_termux.sh &&
+              ./primo-arm-miner --version &&
+              (timeout 25 ./primo-arm-miner --benchmark -a scrypt -t 2 2>&1 | tee smoke.log || true) &&
+              grep -q 'Scrypt self-test passed' smoke.log
+            "
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          tar -czf dist/primo-arm-miner-android-arm64.tar.gz \
+            primo-arm-miner LICENSE NOTICE README.md CONFIG_EXAMPLES.md \
+            PROVENANCE.md LICENSES
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: primo-arm-miner-android-arm64
+          path: dist/primo-arm-miner-android-arm64.tar.gz
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/primo-arm-miner-android-arm64.tar.gz
