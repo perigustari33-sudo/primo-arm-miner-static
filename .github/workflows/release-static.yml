@@ -26,10 +26,6 @@ jobs:
             ca-certificates
 
       - name: Build musl 1.2.5 dari sumber
-        # KUNCI: musl >= 1.2.6 memanggil set_robust_list saat startup, yang
-        # di-trap oleh seccomp Android menjadi SIGSYS ("Bad system call").
-        # 1.2.5 tidak memanggil syscall tersebut. Harus rebuild dari source,
-        # bukan sekadar ganti file libc (musl sudah static link ke setiap binary).
         run: |
           set -e
           MUSL_VER=1.2.5
@@ -47,9 +43,6 @@ jobs:
           /tmp/t
 
       - name: Salin header UAPI kernel ke prefix musl
-        # Header asm/* adalah UAPI kernel, tidak bergantung glibc. Salin ke
-        # prefix musl agar musl-clang menemukannya tanpa menambahkan path
-        # glibc (/usr/include/aarch64-linux-gnu) yang konflik dengan musl.
         run: |
           sudo mkdir -p /usr/local/musl-1.2.5/include/asm
           sudo cp -r /usr/include/aarch64-linux-gnu/asm/* /usr/local/musl-1.2.5/include/asm/
@@ -143,13 +136,17 @@ jobs:
           ls -la /usr/local/musl/include/curl/curl.h
           ls -la /usr/local/musl-1.2.5/include/asm/hwcap.h
 
+      - name: Cek header RandomX
+        run: |
+          ls -la third_party/RandomX/src/randomx.h
+
       - name: Build primo-arm-miner (musl 1.2.5 static)
         run: |
           make -j$(nproc) \
             CC=musl-clang \
             PRIMO_LINKER=lld \
             LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib -L/usr/local/musl-1.2.5/lib" \
-            CPPFLAGS="-I/usr/local/musl/include -I./include -I./src"
+            CPPFLAGS="-I/usr/local/musl/include -I./include -I./src -Ithird_party/RandomX/src"
 
       - name: Verifikasi binary static tanpa DT_NEEDED
         run: |
@@ -193,4 +190,3 @@ jobs:
         with:
           name: primo-arm-miner-musl-static-arm64
           path: dist/primo-arm-miner-musl-static-arm64.tar.gz
-          
