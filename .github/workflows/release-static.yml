@@ -31,17 +31,23 @@ jobs:
             wget make perl binutils \
             ca-certificates
 
-      - name: Build musl 1.2.5 dari sumber
+      - name: Build musl 1.2.5 dari sumber (dari root repo)
         run: |
           set -e
           MUSL_VER=1.2.5
           MUSL_PREFIX=/usr/local/musl-1.2.5
           mkdir -p /tmp/musl-build && cd /tmp/musl-build
-          wget -qO- "https://musl.libc.org/releases/musl-${MUSL_VER}.tar.gz" | tar xz
+          # Gunakan tarball yang sudah diunggah ke root repo
+          tar xzf "$GITHUB_WORKSPACE/musl-${MUSL_VER}.tar.gz"
           cd "musl-${MUSL_VER}"
           ./configure --prefix="$MUSL_PREFIX"
           make -j$(nproc)
           sudo make install
+          "$MUSL_PREFIX/lib/libc.so" 2>&1 | grep -i version
+          ls -la "$MUSL_PREFIX/bin/musl-gcc"
+          echo 'int main(void){return 0;}' > /tmp/t.c
+          "$MUSL_PREFIX/bin/musl-gcc" /tmp/t.c -o /tmp/t -static
+          /tmp/t
 
       - name: Salin header UAPI kernel ke prefix musl
         run: |
