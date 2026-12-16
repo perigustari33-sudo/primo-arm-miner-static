@@ -3,7 +3,7 @@
 # Part of Primo ARM Miner. Additional terms under section 7 of the GNU GPL
 # version 3 apply to this file: see the NOTICE file.
 
-name: release
+name: release-ccminer-static
 
 on:
   workflow_dispatch:
@@ -65,39 +65,6 @@ jobs:
         with:
           name: primo-arm-miner-linux-arm64
           path: dist/primo-arm-miner-linux-arm64.tar.gz
-
-  android-arm64:
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Build dan smoke test di container Termux (dynamic linking)
-        run: |
-          # termux-docker menyediakan userland Termux asli (bionic libc, pkg).
-          # Host arm64 native, jadi tidak perlu emulasi qemu.
-          chmod -R a+w "$PWD"
-          docker run --rm -v "$PWD:/repo" -w /repo \
-            termux/termux-docker:aarch64 \
-            bash -lc "
-              yes | pkg update || true
-              # LDFLAGS=\"-static\" DIHAPUS: Termux clang aarch64 tidak support static CRT
-              bash build_termux.sh &&
-              ./primo-arm-miner --version &&
-              (timeout 25 ./primo-arm-miner --benchmark -a scrypt -t 2 2>&1 | tee smoke.log || true) &&
-              grep -q 'Scrypt self-test passed' smoke.log
-            "
-
-      - name: Package (build dinamis)
-        run: |
-          mkdir -p dist
-          tar -czf dist/primo-arm-miner-android-arm64.tar.gz \
-            primo-arm-miner LICENSE NOTICE README.md CONFIG_EXAMPLES.md \
-            PROVENANCE.md LICENSES
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: primo-arm-miner-android-arm64
-          path: dist/primo-arm-miner-android-arm64.tar.gz
 
   musl-static-arm64:
     runs-on: ubuntu-24.04-arm
