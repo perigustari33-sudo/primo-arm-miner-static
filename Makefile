@@ -307,8 +307,8 @@ $(RANDOMX_LIB): $(RANDOMX_SOURCES) $(RANDOMX_FLAGS_STAMP)
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_FLAGS="-target aarch64-linux-musl" \
     -DCMAKE_CXX_FLAGS="-target aarch64-linux-musl" \
-    -DCMAKE_C_COMPILER=zig\ cc \
-    -DCMAKE_CXX_COMPILER=zig\ c++ >/dev/null
+    -DCMAKE_C_COMPILER=zig \
+    -DCMAKE_CXX_COMPILER=zig >/dev/null
 	env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u CPPFLAGS cmake --build $(RANDOMX_BUILD_DIR) --target randomx \
 		-j $(shell nproc 2>/dev/null || echo 4)
 	@cp $(RANDOMX_FLAGS_STAMP) $(RANDOMX_BUILD_DIR)/.primo-build-compiler
