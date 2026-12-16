@@ -83,6 +83,7 @@ jobs:
             -L${MUSL_PREFIX}/lib \
             -L${LIBCXX_LIB} \
             -stdlib=libc++ \
+            -D_LIBCPP_HAS_MUSL_LIBC=1 \
             "\$@"
           EOF
           sudo chmod +x /usr/local/bin/musl-clang++
@@ -221,3 +222,4 @@ jobs:
         with:
           name: primo-arm-miner-musl-static-arm64
           path: dist/primo-arm-miner-musl-static-arm64.tar.gz
+          
