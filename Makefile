@@ -75,7 +75,7 @@ COMMON_OPT_FLAGS += -pthread -flto -fno-stack-protector -Wall
 # or the environment, never by editing this file. Unset, each one leaves the
 # measured default in place:
 #   PRIMO_MARCH, PRIMO_MTUNE          the -march= and -mtune= values. Keep the
-#                                     default at armv8-a: armv8.2-a brings LSE
+#                                     default at armv8.a: armv8.2-a brings LSE
 #                                     atomics (SIGILL on ARMv8.0 cores).
 #   PRIMO_ARCH_FLAGS_OVERRIDE         the whole target-flag string (experiments)
 #   PRIMO_EXTRA_{CPP,C,CXX,LD}FLAGS   appended to that flag set
@@ -303,12 +303,9 @@ $(RANDOMX_LIB): $(RANDOMX_SOURCES) $(RANDOMX_FLAGS_STAMP)
 	@# Isolated from the miner's flags: an environment CFLAGS/CXXFLAGS/LDFLAGS
 	@# would reach cmake with -ffast-math -flto appended (make exports them),
 	@# and the explicit empty flags reset a cache an earlier run contaminated.
-	env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u CPPFLAGS -e CC -e CXX \
-cmake -S $(RANDOMX_DIR) -B $(RANDOMX_BUILD_DIR) \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_COMPILER=$(CC) \
-    -DCMAKE_CXX_COMPILER=$(CXX) \
-    >/dev/null
+	env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u CPPFLAGS cmake -S $(RANDOMX_DIR) -B $(RANDOMX_BUILD_DIR) \
+		-DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS= -DCMAKE_CXX_FLAGS= \
+		-DCMAKE_C_COMPILER=$(CC) -DCMAKE_CXX_COMPILER=$(CXX) >/dev/null
 	env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u CPPFLAGS cmake --build $(RANDOMX_BUILD_DIR) --target randomx \
 		-j $(shell nproc 2>/dev/null || echo 4)
 	@cp $(RANDOMX_FLAGS_STAMP) $(RANDOMX_BUILD_DIR)/.primo-build-compiler
