@@ -71,7 +71,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Build and smoke test inside Termux container
+      - name: Build and smoke test inside Termux container (dynamic linking)
+        # NOTE: LDFLAGS="-static" removed because clang Termux aarch64 + bionic libc
+        # does not support full static linking. Build dinamis sukses dan binary
+        # bisa dijalankan di Termux tanpa masalah library.
         run: |
           # termux-docker provides a real Termux userland (bionic libc, pkg).
           # Native arm64 host, so no qemu emulation.
@@ -80,14 +83,14 @@ jobs:
             termux/termux-docker:aarch64 \
             bash -lc "
               yes | pkg update || true
-              export LDFLAGS="-static"
+              # LDFLAGS="-static" DIHAPUS: Termux clang aarch64 tidak support static CRT
               bash build_termux.sh &&
               ./primo-arm-miner --version &&
               (timeout 25 ./primo-arm-miner --benchmark -a scrypt -t 2 2>&1 | tee smoke.log || true) &&
               grep -q 'Scrypt self-test passed' smoke.log
             "
 
-      - name: Package
+      - name: Package (dynamic build)
         run: |
           mkdir -p dist
           tar -czf dist/primo-arm-miner-android-arm64.tar.gz \
@@ -104,3 +107,39 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/primo-arm-miner-android-arm64.tar.gz
+
+  # Opsional: Cross-compile static musl untuk arm64 (host-side, tidak running di Termux bionic)
+  musl-static-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install musl cross-toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq musl-dev
+
+      - name: Cross-compile primo-arm-miner static musl arm64
+        run: |
+          CC=aarch64-linux-musl-clang make -j$(nproc) PRIMO_LINKER=lld \
+            LDFLAGS="-static -fuse-ld=lld" \
+            CFLAGS="-target aarch64-linux-musl" \
+            CXXFLAGS="-target aarch64-linux-musl"
+
+      - name: Package musl-static binary
+        run: |
+          mkdir -p dist
+          tar -czf dist/primo-arm-miner-musl-static-arm64.tar.gz \
+            primo-arm-miner LICENSE NOTICE README.md CONFIG_EXAMPLES.md \
+            PROVENANCE.md LICENSES
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: primo-arm-miner-musl-static-arm64
+          path: dist/primo-arm-miner-musl-static-arm64.tar.gz
+
+      - name: Attach to release (if tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/primo-arm-miner-musl-static-arm64.tar.gz
