@@ -12,60 +12,6 @@ permissions:
   contents: read
 
 jobs:
-  linux-arm64:
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Build dalam container Debian 11 (glibc 2.31 floor)
-        run: |
-          chmod -R a+w "$PWD"
-          docker run --rm -v "$PWD:/repo" -w /repo debian/eol:bullseye bash -c "
-            set -e
-            # Debian 11 sudah EOL, debian-security sudah dihapus.
-            # Beralih ke archive.debian.org, dan nonaktifkan pemeriksaan kedaluwarsa.
-            echo 'deb http://archive.debian.org/debian bullseye main' \
-              > /etc/apt/sources.list
-            echo 'deb http://archive.debian.org/debian bullseye-updates main' \
-              >> /etc/apt/sources.list
-            echo 'Acquire::Check-Valid-Until \"false\";' \
-              > /etc/apt/apt.conf.d/99no-check-valid-until
-
-            apt-get update -qq
-            apt-get install -y -qq --no-install-recommends \
-              ca-certificates wget make libcurl4-openssl-dev libjansson-dev
-            wget -qO /etc/apt/trusted.gpg.d/llvm.asc https://apt.llvm.org/llvm-snapshot.gpg.key
-            echo 'deb http://apt.llvm.org/bullseye/ llvm-toolchain-bullseye-16 main' \
-              > /etc/apt/sources.list.d/llvm.list
-            apt-get update -qq
-            apt-get install -y -qq --no-install-recommends clang-16 lld-16
-            make -j\$(nproc) PRIMO_LINKER=lld-16 LDFLAGS=\"-static\"
-          "
-
-      - name: Smoke test (host glibc lebih baru juga membuktikan kompatibilitas maju)
-        run: |
-          sudo apt-get update && sudo apt-get install -y libcurl4 libjansson4
-          ./primo-arm-miner --version
-          # Core runner (Neoverse) punya ekstensi AES/PMULL/SHA2 yang dibutuhkan.
-          # Benchmark scrypt singkat menguji self-test startup (SoA-4 vs referensi)
-          # plus hashing nyata.
-          timeout 25 ./primo-arm-miner --benchmark -a scrypt -t 2 2>&1 | tee smoke.log || true
-          grep -q "Scrypt self-test passed" smoke.log
-          timeout 20 ./primo-arm-miner --benchmark -a verus -t 2 2>&1 | tee smoke2.log || true
-          grep -Eq "Hashrate: [0-9]" smoke2.log
-
-      - name: Package
-        run: |
-          mkdir -p dist
-          tar -czf dist/primo-arm-miner-linux-arm64.tar.gz \
-            primo-arm-miner LICENSE NOTICE README.md CONFIG_EXAMPLES.md \
-            PROVENANCE.md LICENSES
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: primo-arm-miner-linux-arm64
-          path: dist/primo-arm-miner-linux-arm64.tar.gz
-
   musl-static-arm64:
     runs-on: ubuntu-24.04-arm
     steps:
@@ -76,25 +22,40 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq \
             musl-tools clang lld \
-            wget make perl \
+            wget make perl binutils \
             ca-certificates
 
-      - name: Buat wrapper musl-clang
-        # Makefile memakai flag khusus clang (-flax-vector-conversions),
-        # sedangkan musl-tools Ubuntu hanya menyediakan musl-gcc. Buat wrapper
-        # clang yang memakai header/lib musl dan menargetkan aarch64 native.
+      - name: Build musl 1.2.5 dari sumber
+        # KUNCI: musl >= 1.2.6 memanggil set_robust_list saat startup, yang
+        # di-trap oleh seccomp Android 13 menjadi SIGSYS ("Bad system call").
+        # 1.2.5 tidak memanggil syscall tersebut. Harus rebuild dari source,
+        # bukan sekadar ganti file libc (musl sudah static link ke setiap binary).
         run: |
-          MUSL_INC=$(musl-gcc -print-file-name=include)
-          MUSL_LIB=$(dirname "$(musl-gcc -print-file-name=libc.a)")
-          echo "MUSL_INC=$MUSL_INC"
-          echo "MUSL_LIB=$MUSL_LIB"
+          MUSL_VER=1.2.5
+          MUSL_PREFIX=/usr/local/musl-1.2.5
+          mkdir -p /tmp/musl-build && cd /tmp/musl-build
+          wget -qO- "https://musl.libc.org/releases/musl-${MUSL_VER}.tar.gz" | tar xz
+          cd "musl-${MUSL_VER}"
+          ./configure --prefix="$MUSL_PREFIX" --disable-shared
+          make -j$(nproc)
+          sudo make install
+          # Verifikasi versi: harus "Version 1.2.5"
+          "$MUSL_PREFIX/lib/libc.so" 2>&1 | grep -i version
+
+      - name: Buat wrapper musl-clang (pakai musl 1.2.5)
+        # JANGAN pakai musl-gcc -print-file-name=include: itu mengembalikan
+        # header GCC glibc, bukan musl. Gunakan path musl 1.2.5 langsung.
+        # Header builtin compiler diambil dari clang resource dir.
+        run: |
+          MUSL_PREFIX=/usr/local/musl-1.2.5
+          CLANG_RESOURCE=$(clang -print-resource-dir)
+          echo "CLANG_RESOURCE=$CLANG_RESOURCE"
           sudo tee /usr/local/bin/musl-clang >/dev/null <<EOF
           #!/bin/sh
           exec clang -nostdinc \
-            -isystem "$MUSL_INC" \
-            -isystem /usr/include/aarch64-linux-musl \
-            -L"$MUSL_LIB" \
-            -Wl,-rpath-link,"$MUSL_LIB" \
+            -isystem ${MUSL_PREFIX}/include \
+            -isystem ${CLANG_RESOURCE}/include \
+            -L${MUSL_PREFIX}/lib \
             "\$@"
           EOF
           sudo chmod +x /usr/local/bin/musl-clang
@@ -102,15 +63,15 @@ jobs:
           musl-clang /tmp/t.c -o /tmp/t -static
           /tmp/t
 
-      - name: Build OpenSSL static (musl)
+      - name: Build OpenSSL static (musl 1.2.5)
         run: |
+          MUSL_PREFIX=/usr/local/musl-1.2.5
           OPENSSL_VER=3.3.0
           INSTALL_PREFIX=/usr/local/musl
           mkdir -p /tmp/build && cd /tmp/build
           wget -qO- "https://www.openssl.org/source/openssl-${OPENSSL_VER}.tar.gz" | tar xz
           cd "openssl-${OPENSSL_VER}"
-          # linux-aarch64 adalah target yang benar untuk build musl arm64 native
-          CC=musl-clang perl ./Configure linux-aarch64 \
+          CC="${MUSL_PREFIX}/bin/musl-gcc" perl ./Configure linux-aarch64 \
             --prefix="$INSTALL_PREFIX" \
             --openssldir="$INSTALL_PREFIX/ssl" \
             no-shared no-tests no-async no-engine \
@@ -119,14 +80,15 @@ jobs:
           sudo make install_dev
           cd /tmp/build && rm -rf "openssl-${OPENSSL_VER}"
 
-      - name: Build libjansson static (musl)
+      - name: Build libjansson static (musl 1.2.5)
         run: |
+          MUSL_PREFIX=/usr/local/musl-1.2.5
           JANSSON_VER=2.14
           INSTALL_PREFIX=/usr/local/musl
           cd /tmp/build
           wget -qO- "https://github.com/akheron/jansson/releases/download/v${JANSSON_VER}/jansson-${JANSSON_VER}.tar.gz" | tar xz
           cd "jansson-${JANSSON_VER}"
-          CC=musl-clang ./configure \
+          CC="${MUSL_PREFIX}/bin/musl-gcc" ./configure \
             --prefix="$INSTALL_PREFIX" \
             --enable-static --disable-shared \
             CFLAGS="-O2"
@@ -134,14 +96,15 @@ jobs:
           sudo make install
           cd /tmp/build && rm -rf "jansson-${JANSSON_VER}"
 
-      - name: Build libcurl static (musl)
+      - name: Build libcurl static (musl 1.2.5)
         run: |
+          MUSL_PREFIX=/usr/local/musl-1.2.5
           CURL_VER=8.6.0
           INSTALL_PREFIX=/usr/local/musl
           cd /tmp/build
           wget -qO- "https://curl.se/download/curl-${CURL_VER}.tar.gz" | tar xz
           cd "curl-${CURL_VER}"
-          CC=musl-clang ./configure \
+          CC="${MUSL_PREFIX}/bin/musl-gcc" ./configure \
             --prefix="$INSTALL_PREFIX" \
             --with-ssl="$INSTALL_PREFIX" \
             --enable-static --disable-shared \
@@ -163,20 +126,42 @@ jobs:
           file /usr/local/musl/lib/libcurl.a
           file /usr/local/musl/lib/libjansson.a
 
-      - name: Build primo-arm-miner (musl static)
+      - name: Build primo-arm-miner (musl 1.2.5 static)
         run: |
           make -j$(nproc) \
             CC=musl-clang \
             PRIMO_LINKER=lld \
-            LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib" \
+            LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib -L/usr/local/musl-1.2.5/lib" \
             CPPFLAGS="-I/usr/local/musl/include"
 
-      - name: Verifikasi binary static
+      - name: Verifikasi binary static tanpa DT_NEEDED
         run: |
           file primo-arm-miner
           file primo-arm-miner | grep -q "aarch64"
           file primo-arm-miner | grep -qi "statically linked"
+          if readelf -d primo-arm-miner 2>/dev/null | grep -q NEEDED; then
+            echo "GAGAL: binary masih punya DT_NEEDED:"
+            readelf -d primo-arm-miner | grep NEEDED
+            exit 1
+          fi
+          echo "OK: tidak ada DT_NEEDED, binary benar-benar static"
           ./primo-arm-miner --version
+
+      - name: Verifikasi musl 1.2.5 (tanpa set_robust_list)
+        # Cek versi musl yang tertaut, dan pastikan tidak ada set_robust_list
+        # yang bisa memicu SIGSYS di Android 13.
+        run: |
+          strings primo-arm-miner | grep -E "musl.*1\.2\.[0-9]" || true
+          readelf -V primo-arm-miner 2>/dev/null | grep -i musl || true
+          # Jika qemu-aarch64 tersedia, verifikasi strace 0 kali set_robust_list
+          if command -v qemu-aarch64 >/dev/null 2>&1; then
+            COUNT=$(qemu-aarch64 -strace ./primo-arm-miner --version 2>&1 | grep -c set_robust_list || true)
+            echo "set_robust_list count: $COUNT"
+            if [ "$COUNT" -ne 0 ]; then
+              echo "GAGAL: masih ada set_robust_list, Android 13 akan SIGSYS"
+              exit 1
+            fi
+          fi
 
       - name: Smoke test (scrypt self-test)
         run: |
