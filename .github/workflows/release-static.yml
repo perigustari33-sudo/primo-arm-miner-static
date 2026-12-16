@@ -130,7 +130,12 @@ jobs:
           # libgcc.a(glibc) -> __getauxval undefined.
           make -j$(nproc) -C lib
           sudo make -C lib install
+          # Pastikan header curl terinstal (make -C lib install tidak memasang
+          # header; header ada di include/curl/)
+          sudo mkdir -p "${INSTALL_PREFIX}/include/curl"
+          sudo cp include/curl/*.h "${INSTALL_PREFIX}/include/curl/" 2>/dev/null || true
           ls -la "${INSTALL_PREFIX}/lib/libcurl.a"
+          ls -la "${INSTALL_PREFIX}/include/curl/curl.h"
           cd /tmp/build && rm -rf "curl-${CURL_VER}"
 
       - name: Verifikasi library musl static terpasang
@@ -138,6 +143,8 @@ jobs:
           ls -la /usr/local/musl/lib/libcurl.a /usr/local/musl/lib/libjansson.a
           file /usr/local/musl/lib/libcurl.a
           file /usr/local/musl/lib/libjansson.a
+          ls -la /usr/local/musl/include/curl/curl.h
+          ls -la /usr/include/aarch64-linux-gnu/asm/hwcap.h
 
       - name: Build primo-arm-miner (musl 1.2.5 static)
         run: |
@@ -145,7 +152,7 @@ jobs:
             CC=musl-clang \
             PRIMO_LINKER=lld \
             LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib -L/usr/local/musl-1.2.5/lib" \
-            CPPFLAGS="-I/usr/local/musl/include -I./include -I./src"
+            CPPFLAGS="-I/usr/local/musl/include -I/usr/include/aarch64-linux-gnu -I./include -I./src"
 
       - name: Verifikasi binary static tanpa DT_NEEDED
         run: |
