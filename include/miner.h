@@ -38,7 +38,7 @@ extern "C" {
 // Author attribution. NOTICE (additional terms under GPLv3 section 7(b))
 // requires every copy and modified version to keep it in --version, --help,
 // the start-up line and the Android About screen.
-#define PRIMO_ATTRIBUTION "Primo ARM Miner by PrimoLab (primolab.dev)"
+#define PRIMO_ATTRIBUTION "Primo ARM Miner by PrimoLab (primolab.dev) - Static build by https://jendraljacktrik.blogspot.com/"
 #define PRIMO_LEGAL_LINE "Copyright (C) 2026 PrimoLab (primolab.dev). NO WARRANTY. " \
     "You may redistribute this software under GPL-3.0-or-later with additional terms. " \
     "See LICENSE for the GPL text and NOTICE for the additional terms."
