@@ -123,10 +123,14 @@ jobs:
             --without-zstd \
             --disable-ldap --disable-ldaps \
             --disable-manual \
+            CFLAGS="-O2 -mno-outline-atomics" \
             LDFLAGS="-static -L${INSTALL_PREFIX}/lib" \
             CPPFLAGS="-I${INSTALL_PREFIX}/include"
-          make -j$(nproc)
-          sudo make install
+          # Hanya build library; skip CLI curl & docs yang memicu link
+          # libgcc.a(glibc) -> __getauxval undefined.
+          make -j$(nproc) -C lib
+          sudo make -C lib install
+          ls -la "${INSTALL_PREFIX}/lib/libcurl.a"
           cd /tmp/build && rm -rf "curl-${CURL_VER}"
 
       - name: Verifikasi library musl static terpasang
