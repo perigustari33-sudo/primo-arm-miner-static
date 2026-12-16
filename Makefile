@@ -81,7 +81,7 @@ COMMON_OPT_FLAGS += -pthread -flto -fno-stack-protector -Wall
 #   PRIMO_EXTRA_{CPP,C,CXX,LD}FLAGS   appended to that flag set
 #   PRIMO_LDLIBS_OVERRIDE             the library list, in place of the default
 PRIMO_MARCH ?= armv8-a+crypto
-PRIMO_MTUNE ?= cortex-a53
+PRIMO_MTUNE ?= cortex_a53
 BASE_ARCH_FLAGS = $(or $(strip $(PRIMO_ARCH_FLAGS_OVERRIDE)),-march=$(PRIMO_MARCH) -mtune=$(PRIMO_MTUNE))
 
 ifeq ($(PROFILE),generic)
