@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-    linux-arm64:
+  linux-arm64:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
@@ -227,4 +227,3 @@ jobs:
         with:
           name: primo-arm-miner-musl-static-arm64
           path: dist/primo-arm-miner-musl-static-arm64.tar.gz
-          
