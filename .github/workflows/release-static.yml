@@ -77,9 +77,9 @@ jobs:
           sudo tee /usr/local/bin/musl-clang++ >/dev/null <<EOF
           #!/bin/sh
           exec clang++ -nostdinc \
+            -isystem ${LIBCXX_INC} \
             -isystem ${MUSL_PREFIX}/include \
             -isystem ${CLANG_RESOURCE}/include \
-            -isystem ${LIBCXX_INC} \
             -L${MUSL_PREFIX}/lib \
             -L${LIBCXX_LIB} \
             -stdlib=libc++ \
