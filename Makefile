@@ -303,9 +303,16 @@ $(RANDOMX_LIB): $(RANDOMX_SOURCES) $(RANDOMX_FLAGS_STAMP)
 	@# Isolated from the miner's flags: an environment CFLAGS/CXXFLAGS/LDFLAGS
 	@# would reach cmake with -ffast-math -flto appended (make exports them),
 	@# and the explicit empty flags reset a cache an earlier run contaminated.
-	env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u CPPFLAGS cmake -S $(RANDOMX_DIR) -B $(RANDOMX_BUILD_DIR) \
-		-DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS= -DCMAKE_CXX_FLAGS= \
-		-DCMAKE_C_COMPILER=$(CC) -DCMAKE_CXX_COMPILER=$(CXX) >/dev/null
+	env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u CPPFLAGS \
+	    CC=zig CXX=zig \
+cmake -S $(RANDOMX_DIR) -B $(RANDOMX_BUILD_DIR) \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_FLAGS="-target aarch64-linux-musl" \
+    -DCMAKE_CXX_FLAGS="-target aarch64-linux-musl" \
+    -DCMAKE_C_COMPILER=zig \
+    -DCMAKE_CXX_COMPILER=zig \
+    >/dev/null
+
 	env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u CPPFLAGS cmake --build $(RANDOMX_BUILD_DIR) --target randomx \
 		-j $(shell nproc 2>/dev/null || echo 4)
 	@cp $(RANDOMX_FLAGS_STAMP) $(RANDOMX_BUILD_DIR)/.primo-build-compiler
