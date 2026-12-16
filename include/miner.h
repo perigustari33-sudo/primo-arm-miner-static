@@ -34,7 +34,7 @@ extern "C" {
 // Version
 #define PACKAGE_NAME "primo-arm-miner"
 #define PACKAGE_VERSION "1.1.1"
-#define USER_AGENT PACKAGE_NAME "/" PACKAGE_VERSION
+#define USER_AGENT PACKAGE_NAME "-static/" PACKAGE_VERSION
 // Author attribution. NOTICE (additional terms under GPLv3 section 7(b))
 // requires every copy and modified version to keep it in --version, --help,
 // the start-up line and the Android About screen.
