@@ -37,24 +37,25 @@ jobs:
           mkdir -p /tmp/musl-build && cd /tmp/musl-build
           wget -qO- "https://musl.libc.org/releases/musl-${MUSL_VER}.tar.gz" | tar xz
           cd "musl-${MUSL_VER}"
-          # JANGAN pakai --disable-shared: musl membutuhkan libc.so untuk
-          # membangun wrapper musl-gcc dan untuk beberapa tahap build dependensi.
-          # Binary akhir tetap static karena -static di LDFLAGS proyek utama.
           ./configure --prefix="$MUSL_PREFIX"
           make -j$(nproc)
           sudo make install
-          # Verifikasi versi: harus "Version 1.2.5"
           "$MUSL_PREFIX/lib/libc.so" 2>&1 | grep -i version
-          # Verifikasi musl-gcc ada dan bisa mengompilasi
           ls -la "$MUSL_PREFIX/bin/musl-gcc"
           echo 'int main(void){return 0;}' > /tmp/t.c
           "$MUSL_PREFIX/bin/musl-gcc" /tmp/t.c -o /tmp/t -static
           /tmp/t
 
+      - name: Salin header UAPI kernel ke prefix musl
+        # Header asm/* adalah UAPI kernel, tidak bergantung glibc. Salin ke
+        # prefix musl agar musl-clang menemukannya tanpa menambahkan path
+        # glibc (/usr/include/aarch64-linux-gnu) yang konflik dengan musl.
+        run: |
+          sudo mkdir -p /usr/local/musl-1.2.5/include/asm
+          sudo cp -r /usr/include/aarch64-linux-gnu/asm/* /usr/local/musl-1.2.5/include/asm/
+          ls -la /usr/local/musl-1.2.5/include/asm/hwcap.h
+
       - name: Buat wrapper musl-clang (pakai musl 1.2.5)
-        # JANGAN pakai musl-gcc -print-file-name=include: itu mengembalikan
-        # header GCC glibc, bukan musl. Gunakan path musl 1.2.5 langsung.
-        # Header builtin compiler diambil dari clang resource dir.
         run: |
           MUSL_PREFIX=/usr/local/musl-1.2.5
           CLANG_RESOURCE=$(clang -print-resource-dir)
@@ -126,12 +127,8 @@ jobs:
             CFLAGS="-O2 -mno-outline-atomics" \
             LDFLAGS="-static -L${INSTALL_PREFIX}/lib" \
             CPPFLAGS="-I${INSTALL_PREFIX}/include"
-          # Hanya build library; skip CLI curl & docs yang memicu link
-          # libgcc.a(glibc) -> __getauxval undefined.
           make -j$(nproc) -C lib
           sudo make -C lib install
-          # Pastikan header curl terinstal (make -C lib install tidak memasang
-          # header; header ada di include/curl/)
           sudo mkdir -p "${INSTALL_PREFIX}/include/curl"
           sudo cp include/curl/*.h "${INSTALL_PREFIX}/include/curl/" 2>/dev/null || true
           ls -la "${INSTALL_PREFIX}/lib/libcurl.a"
@@ -144,7 +141,7 @@ jobs:
           file /usr/local/musl/lib/libcurl.a
           file /usr/local/musl/lib/libjansson.a
           ls -la /usr/local/musl/include/curl/curl.h
-          ls -la /usr/include/aarch64-linux-gnu/asm/hwcap.h
+          ls -la /usr/local/musl-1.2.5/include/asm/hwcap.h
 
       - name: Build primo-arm-miner (musl 1.2.5 static)
         run: |
@@ -152,7 +149,7 @@ jobs:
             CC=musl-clang \
             PRIMO_LINKER=lld \
             LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib -L/usr/local/musl-1.2.5/lib" \
-            CPPFLAGS="-I/usr/local/musl/include -I/usr/include/aarch64-linux-gnu -I./include -I./src"
+            CPPFLAGS="-I/usr/local/musl/include -I./include -I./src"
 
       - name: Verifikasi binary static tanpa DT_NEEDED
         run: |
@@ -168,12 +165,9 @@ jobs:
           ./primo-arm-miner --version
 
       - name: Verifikasi musl 1.2.5 (tanpa set_robust_list)
-        # Cek versi musl yang tertaut, dan pastikan tidak ada set_robust_list
-        # yang bisa memicu SIGSYS di Android.
         run: |
           strings primo-arm-miner | grep -E "musl.*1\.2\.[0-9]" || true
           readelf -V primo-arm-miner 2>/dev/null | grep -i musl || true
-          # Jika qemu-aarch64 tersedia, verifikasi strace 0 kali set_robust_list
           if command -v qemu-aarch64 >/dev/null 2>&1; then
             COUNT=$(qemu-aarch64 -strace ./primo-arm-miner --version 2>&1 | grep -c set_robust_list || true)
             echo "set_robust_list count: $COUNT"
@@ -199,3 +193,4 @@ jobs:
         with:
           name: primo-arm-miner-musl-static-arm64
           path: dist/primo-arm-miner-musl-static-arm64.tar.gz
+          
