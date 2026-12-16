@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 PrimoLab (primolab.dev)
+# Part of Primo ARM Miner. Additional terms under section 7 of the GNU GPL
+# version 3 apply to this file: see the NOTICE file.
+
+name: release-ccminer-static
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  musl-static-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Zig (cross-compiler for aarch64-linux-musl)
+        run: |
+          ZIG_VER=0.13.0
+          wget -q "https://ziglang.org/download/${ZIG_VER}/zig-linux-aarch64-${ZIG_VER}.tar.xz"
+          tar xf "zig-linux-aarch64-${ZIG_VER}.tar.xz"
+          sudo ln -sf "$PWD/zig-linux-aarch64-${ZIG_VER}/zig" /usr/local/bin/zig
+
+      - name: Install dependensi build
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            wget make perl binutils \
+            ca-certificates
+
+      - name: Build musl 1.2.5 dari sumber (dari root repo)
+        run: |
+          set -e
+          MUSL_VER=1.2.5
+          MUSL_PREFIX=/usr/local/musl-1.2.5
+          mkdir -p /tmp/musl-build && cd /tmp/musl-build
+          # Gunakan tarball yang sudah diunggah ke root repo
+          tar xzf "$GITHUB_WORKSPACE/musl-${MUSL_VER}.tar.gz"
+          cd "musl-${MUSL_VER}"
+          ./configure --prefix="$MUSL_PREFIX"
+          make -j$(nproc)
+          sudo make install
+          "$MUSL_PREFIX/lib/libc.so" 2>&1 | grep -i version
+          ls -la "$MUSL_PREFIX/bin/musl-gcc"
+          echo 'int main(void){return 0;}' > /tmp/t.c
+          "$MUSL_PREFIX/bin/musl-gcc" /tmp/t.c -o /tmp/t -static
+          /tmp/t
+
+      - name: Salin header UAPI kernel ke prefix musl
+        run: |
+          sudo mkdir -p /usr/local/musl-1.2.5/include/asm
+          sudo cp -r /usr/include/aarch64-linux-gnu/asm/* /usr/local/musl-1.2.5/include/asm/
+          ls -la /usr/local/musl-1.2.5/include/asm/hwcap.h
+
+      - name: Build OpenSSL static (musl 1.2.5)
+        run: |
+          MUSL_PREFIX=/usr/local/musl-1.2.5
+          OPENSSL_VER=3.3.0
+          INSTALL_PREFIX=/usr/local/musl
+          mkdir -p /tmp/build && cd /tmp/build
+          wget -qO- "https://www.openssl.org/source/openssl-${OPENSSL_VER}.tar.gz" | tar xz
+          cd "openssl-${OPENSSL_VER}"
+          CC="${MUSL_PREFIX}/bin/musl-gcc" perl ./Configure linux-aarch64 \
+            --prefix="$INSTALL_PREFIX" \
+            --openssldir="$INSTALL_PREFIX/ssl" \
+            no-shared no-tests no-async no-engine \
+            -DOPENSSL_NO_SECURE_MEMORY
+          make -j$(nproc) build_libs
+          sudo make install_dev
+          cd /tmp/build && rm -rf "openssl-${OPENSSL_VER}"
+
+      - name: Build libjansson static (musl 1.2.5)
+        run: |
+          MUSL_PREFIX=/usr/local/musl-1.2.5
+          JANSSON_VER=2.14
+          INSTALL_PREFIX=/usr/local/musl
+          cd /tmp/build
+          wget -qO- "https://github.com/akheron/jansson/releases/download/v${JANSSON_VER}/jansson-${JANSSON_VER}.tar.gz" | tar xz
+          cd "jansson-${JANSSON_VER}"
+          CC="${MUSL_PREFIX}/bin/musl-gcc" ./configure \
+            --prefix="$INSTALL_PREFIX" \
+            --enable-static --disable-shared \
+            CFLAGS="-O2"
+          make -j$(nproc)
+          sudo make install
+          cd /tmp/build && rm -rf "jansson-${JANSSON_VER}"
+
+      - name: Build libcurl static (musl 1.2.5)
+        run: |
+          MUSL_PREFIX=/usr/local/musl-1.2.5
+          CURL_VER=8.6.0
+          INSTALL_PREFIX=/usr/local/musl
+          cd /tmp/build
+          wget -qO- "https://curl.se/download/curl-${CURL_VER}.tar.gz" | tar xz
+          cd "curl-${CURL_VER}"
+          CC="${MUSL_PREFIX}/bin/musl-gcc" ./configure \
+            --prefix="$INSTALL_PREFIX" \
+            --with-ssl="$INSTALL_PREFIX" \
+            --enable-static --disable-shared \
+            --without-libpsl \
+            --without-libidn2 \
+            --without-brotli \
+            --without-zstd \
+            --disable-ldap --disable-ldaps \
+            --disable-manual \
+            CFLAGS="-O2 -mno-outline-atomics" \
+            LDFLAGS="-static -L${INSTALL_PREFIX}/lib" \
+            CPPFLAGS="-I${INSTALL_PREFIX}/include"
+          make -j$(nproc) -C lib
+          sudo make -C lib install
+          sudo mkdir -p "${INSTALL_PREFIX}/include/curl"
+          sudo cp include/curl/*.h "${INSTALL_PREFIX}/include/curl/" 2>/dev/null || true
+          ls -la "${INSTALL_PREFIX}/lib/libcurl.a"
+          ls -la "${INSTALL_PREFIX}/include/curl/curl.h"
+          cd /tmp/build && rm -rf "curl-${CURL_VER}"
+
+      - name: Verifikasi library musl static terpasang
+        run: |
+          ls -la /usr/local/musl/lib/libcurl.a /usr/local/musl/lib/libjansson.a
+          file /usr/local/musl/lib/libcurl.a
+          file /usr/local/musl/lib/libjansson.a
+          ls -la /usr/local/musl/include/curl/curl.h
+          ls -la /usr/local/musl-1.2.5/include/asm/hwcap.h
+
+      - name: Cek header RandomX
+        run: |
+          ls -la third_party/RandomX/src/randomx.h
+
+      - name: Build primo-arm-miner (zig + musl 1.2.5 static)
+        run: |
+          make -j$(nproc) \
+            CC="zig cc -target aarch64-linux-musl" \
+            CXX="zig c++ -target aarch64-linux-musl" \
+            PRIMO_LINKER=lld \
+            LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib -L/usr/local/musl-1.2.5/lib -lssl -lcrypto" \
+            CPPFLAGS="-I/usr/local/musl/include -I./include -I./src -Ithird_party/RandomX/src"
+
+      - name: Verifikasi binary static tanpa DT_NEEDED
+        run: |
+          file primo-arm-miner
+          file primo-arm-miner | grep -q "aarch64"
+          file primo-arm-miner | grep -qi "statically linked"
+          if readelf -d primo-arm-miner 2>/dev/null | grep -q NEEDED; then
+            echo "GAGAL: binary masih punya DT_NEEDED:"
+            readelf -d primo-arm-miner | grep NEEDED
+            exit 1
+          fi
+          echo "OK: tidak ada DT_NEEDED, binary benar-benar static"
+          ./primo-arm-miner --version
+
+      - name: Verifikasi musl 1.2.5 (tanpa set_robust_list)
+        run: |
+          strings primo-arm-miner | grep -E "musl.*1\.2\.[0-9]" || true
+          readelf -V primo-arm-miner 2>/dev/null | grep -i musl || true
+          if command -v qemu-aarch64 >/dev/null 2>&1; then
+            COUNT=$(qemu-aarch64 -strace ./primo-arm-miner --version 2>&1 | grep -c set_robust_list || true)
+            echo "set_robust_list count: $COUNT"
+            if [ "$COUNT" -ne 0 ]; then
+              echo "GAGAL: masih ada set_robust_list, Android akan SIGSYS"
+              exit 1
+            fi
+          fi
+
+      - name: Smoke test (scrypt self-test)
+        run: |
+          timeout 25 ./primo-arm-miner --benchmark -a scrypt -t 2 2>&1 | tee smoke.log || true
+          grep -q "Scrypt self-test passed" smoke.log
+
+      - name: Package binary musl-static
+        run: |
+          mkdir -p dist
+          tar -czf dist/primo-arm-miner-musl-static-arm64.tar.gz \
+            primo-arm-miner LICENSE NOTICE README.md CONFIG_EXAMPLES.md \
+            PROVENANCE.md LICENSES
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: primo-arm-miner-musl-static-arm64
+          path: dist/primo-arm-miner-musl-static-arm64.tar.gz
