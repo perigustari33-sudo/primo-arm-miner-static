@@ -22,6 +22,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq \
             musl-tools clang lld \
+            libc++-dev libc++abi-dev \
             wget make perl binutils \
             ca-certificates
 
@@ -48,17 +49,25 @@ jobs:
           sudo cp -r /usr/include/aarch64-linux-gnu/asm/* /usr/local/musl-1.2.5/include/asm/
           ls -la /usr/local/musl-1.2.5/include/asm/hwcap.h
 
-      - name: Buat wrapper musl-clang (pakai musl 1.2.5)
+      - name: Buat wrapper musl-clang (pakai musl 1.2.5 + libc++)
         run: |
           MUSL_PREFIX=/usr/local/musl-1.2.5
           CLANG_RESOURCE=$(clang -print-resource-dir)
+          LIBCXX_INC=$(find /usr/include /usr/lib/llvm-* -type d -path "*/c++/v1" 2>/dev/null | head -1)
           echo "CLANG_RESOURCE=$CLANG_RESOURCE"
+          echo "LIBCXX_INC=$LIBCXX_INC"
+          if [ -z "$LIBCXX_INC" ]; then
+            echo "ERROR: libc++ headers not found. Install libc++-dev."
+            exit 1
+          fi
           sudo tee /usr/local/bin/musl-clang >/dev/null <<EOF
           #!/bin/sh
           exec clang -nostdinc \
             -isystem ${MUSL_PREFIX}/include \
             -isystem ${CLANG_RESOURCE}/include \
+            -isystem ${LIBCXX_INC} \
             -L${MUSL_PREFIX}/lib \
+            -stdlib=libc++ \
             "\$@"
           EOF
           sudo chmod +x /usr/local/bin/musl-clang
