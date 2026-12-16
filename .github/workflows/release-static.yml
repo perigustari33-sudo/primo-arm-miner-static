@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   linux-arm64:
@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Build in Debian 11 container (glibc 2.31 floor)
+      - name: Build dalam container Debian 11 (glibc 2.31 floor)
         run: |
           chmod -R a+w "$PWD"
           docker run --rm -v "$PWD:/repo" -w /repo debian:11 bash -c "
@@ -30,16 +30,16 @@ jobs:
               > /etc/apt/sources.list.d/llvm.list
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends clang-16 lld-16
-            make -j\$(nproc) PRIMO_LINKER=lld-16 LDFLAGS="-static"
+            make -j\$(nproc) PRIMO_LINKER=lld-16 LDFLAGS=\"-static\"
           "
 
-      - name: Smoke test (newer-glibc host also proves forward compat)
+      - name: Smoke test (host glibc lebih baru juga membuktikan kompatibilitas maju)
         run: |
           sudo apt-get update && sudo apt-get install -y libcurl4 libjansson4
           ./primo-arm-miner --version
-          # Runner cores (Neoverse) have the required AES/PMULL/SHA2 crypto
-          # extensions. A short scrypt benchmark exercises the startup
-          # self-test (SoA-4 vs reference cross-check) plus real hashing.
+          # Core runner (Neoverse) punya ekstensi AES/PMULL/SHA2 yang dibutuhkan.
+          # Benchmark scrypt singkat menguji self-test startup (SoA-4 vs referensi)
+          # plus hashing nyata.
           timeout 25 ./primo-arm-miner --benchmark -a scrypt -t 2 2>&1 | tee smoke.log || true
           grep -q "Scrypt self-test passed" smoke.log
           timeout 20 ./primo-arm-miner --benchmark -a verus -t 2 2>&1 | tee smoke2.log || true
@@ -57,37 +57,28 @@ jobs:
           name: primo-arm-miner-linux-arm64
           path: dist/primo-arm-miner-linux-arm64.tar.gz
 
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/primo-arm-miner-linux-arm64.tar.gz
-
   android-arm64:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
 
-      - name: Build and smoke test inside Termux container (dynamic linking)
-        # NOTE: LDFLAGS="-static" removed because clang Termux aarch64 + bionic libc
-        # does not support full static linking. Build dinamis sukses dan binary
-        # bisa dijalankan di Termux tanpa masalah library.
+      - name: Build dan smoke test di container Termux (dynamic linking)
         run: |
-          # termux-docker provides a real Termux userland (bionic libc, pkg).
-          # Native arm64 host, so no qemu emulation.
+          # termux-docker menyediakan userland Termux asli (bionic libc, pkg).
+          # Host arm64 native, jadi tidak perlu emulasi qemu.
           chmod -R a+w "$PWD"
           docker run --rm -v "$PWD:/repo" -w /repo \
             termux/termux-docker:aarch64 \
             bash -lc "
               yes | pkg update || true
-              # LDFLAGS="-static" DIHAPUS: Termux clang aarch64 tidak support static CRT
+              # LDFLAGS=\"-static\" DIHAPUS: Termux clang aarch64 tidak support static CRT
               bash build_termux.sh &&
               ./primo-arm-miner --version &&
               (timeout 25 ./primo-arm-miner --benchmark -a scrypt -t 2 2>&1 | tee smoke.log || true) &&
               grep -q 'Scrypt self-test passed' smoke.log
             "
 
-      - name: Package (dynamic build)
+      - name: Package (build dinamis)
         run: |
           mkdir -p dist
           tar -czf dist/primo-arm-miner-android-arm64.tar.gz \
@@ -99,31 +90,124 @@ jobs:
           name: primo-arm-miner-android-arm64
           path: dist/primo-arm-miner-android-arm64.tar.gz
 
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/primo-arm-miner-android-arm64.tar.gz
-
-  # Opsional: Cross-compile static musl untuk arm64 (host-side, tidak running di Termux bionic)
   musl-static-arm64:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
 
-      - name: Install musl cross-toolchain
+      - name: Install dependensi build
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq musl-dev
+          sudo apt-get install -y -qq \
+            musl-tools clang lld \
+            wget make perl \
+            ca-certificates
 
-      - name: Cross-compile primo-arm-miner static musl arm64
+      - name: Buat wrapper musl-clang
+        # Makefile memakai flag khusus clang (-flax-vector-conversions),
+        # sedangkan musl-tools Ubuntu hanya menyediakan musl-gcc. Buat wrapper
+        # clang yang memakai header/lib musl dan menargetkan aarch64 native.
         run: |
-          CC=aarch64-linux-musl-clang make -j$(nproc) PRIMO_LINKER=lld \
-            LDFLAGS="-static -fuse-ld=lld" \
-            CFLAGS="-target aarch64-linux-musl" \
-            CXXFLAGS="-target aarch64-linux-musl"
+          MUSL_INC=$(musl-gcc -print-file-name=include)
+          MUSL_LIB=$(dirname "$(musl-gcc -print-file-name=libc.a)")
+          echo "MUSL_INC=$MUSL_INC"
+          echo "MUSL_LIB=$MUSL_LIB"
+          sudo tee /usr/local/bin/musl-clang >/dev/null <<EOF
+          #!/bin/sh
+          exec clang -nostdinc \
+            -isystem "$MUSL_INC" \
+            -isystem /usr/include/aarch64-linux-musl \
+            -L"$MUSL_LIB" \
+            -Wl,-rpath-link,"$MUSL_LIB" \
+            "\$@"
+          EOF
+          sudo chmod +x /usr/local/bin/musl-clang
+          echo 'int main(void){return 0;}' > /tmp/t.c
+          musl-clang /tmp/t.c -o /tmp/t -static
+          /tmp/t
 
-      - name: Package musl-static binary
+      - name: Build OpenSSL static (musl)
+        run: |
+          OPENSSL_VER=3.3.0
+          INSTALL_PREFIX=/usr/local/musl
+          mkdir -p /tmp/build && cd /tmp/build
+          wget -qO- "https://www.openssl.org/source/openssl-${OPENSSL_VER}.tar.gz" | tar xz
+          cd "openssl-${OPENSSL_VER}"
+          # linux-aarch64 adalah target yang benar untuk build musl arm64 native
+          CC=musl-clang perl ./Configure linux-aarch64 \
+            --prefix="$INSTALL_PREFIX" \
+            --openssldir="$INSTALL_PREFIX/ssl" \
+            no-shared no-tests no-async no-engine \
+            -DOPENSSL_NO_SECURE_MEMORY
+          make -j$(nproc) build_libs
+          sudo make install_dev
+          cd /tmp/build && rm -rf "openssl-${OPENSSL_VER}"
+
+      - name: Build libjansson static (musl)
+        run: |
+          JANSSON_VER=2.14
+          INSTALL_PREFIX=/usr/local/musl
+          cd /tmp/build
+          wget -qO- "https://github.com/akheron/jansson/releases/download/v${JANSSON_VER}/jansson-${JANSSON_VER}.tar.gz" | tar xz
+          cd "jansson-${JANSSON_VER}"
+          CC=musl-clang ./configure \
+            --prefix="$INSTALL_PREFIX" \
+            --enable-static --disable-shared \
+            CFLAGS="-O2"
+          make -j$(nproc)
+          sudo make install
+          cd /tmp/build && rm -rf "jansson-${JANSSON_VER}"
+
+      - name: Build libcurl static (musl)
+        run: |
+          CURL_VER=8.6.0
+          INSTALL_PREFIX=/usr/local/musl
+          cd /tmp/build
+          wget -qO- "https://curl.se/download/curl-${CURL_VER}.tar.gz" | tar xz
+          cd "curl-${CURL_VER}"
+          CC=musl-clang ./configure \
+            --prefix="$INSTALL_PREFIX" \
+            --with-ssl="$INSTALL_PREFIX" \
+            --enable-static --disable-shared \
+            --without-libpsl \
+            --without-libidn2 \
+            --without-brotli \
+            --without-zstd \
+            --disable-ldap --disable-ldaps \
+            --disable-manual \
+            LDFLAGS="-static -L${INSTALL_PREFIX}/lib" \
+            CPPFLAGS="-I${INSTALL_PREFIX}/include"
+          make -j$(nproc)
+          sudo make install
+          cd /tmp/build && rm -rf "curl-${CURL_VER}"
+
+      - name: Verifikasi library musl static terpasang
+        run: |
+          ls -la /usr/local/musl/lib/libcurl.a /usr/local/musl/lib/libjansson.a
+          file /usr/local/musl/lib/libcurl.a
+          file /usr/local/musl/lib/libjansson.a
+
+      - name: Build primo-arm-miner (musl static)
+        run: |
+          make -j$(nproc) \
+            CC=musl-clang \
+            PRIMO_LINKER=lld \
+            LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib" \
+            CPPFLAGS="-I/usr/local/musl/include"
+
+      - name: Verifikasi binary static
+        run: |
+          file primo-arm-miner
+          file primo-arm-miner | grep -q "aarch64"
+          file primo-arm-miner | grep -qi "statically linked"
+          ./primo-arm-miner --version
+
+      - name: Smoke test (scrypt self-test)
+        run: |
+          timeout 25 ./primo-arm-miner --benchmark -a scrypt -t 2 2>&1 | tee smoke.log || true
+          grep -q "Scrypt self-test passed" smoke.log
+
+      - name: Package binary musl-static
         run: |
           mkdir -p dist
           tar -czf dist/primo-arm-miner-musl-static-arm64.tar.gz \
@@ -134,10 +218,4 @@ jobs:
         with:
           name: primo-arm-miner-musl-static-arm64
           path: dist/primo-arm-miner-musl-static-arm64.tar.gz
-
-      - name: Attach to release (if tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/primo-arm-miner-musl-static-arm64.tar.gz
-       
+          
