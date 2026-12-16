@@ -145,7 +145,7 @@ jobs:
             CC=musl-clang \
             PRIMO_LINKER=lld \
             LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib -L/usr/local/musl-1.2.5/lib" \
-            CPPFLAGS="-I/usr/local/musl/include"
+            CPPFLAGS="-I/usr/local/musl/include -I./include -I./src"
 
       - name: Verifikasi binary static tanpa DT_NEEDED
         run: |
