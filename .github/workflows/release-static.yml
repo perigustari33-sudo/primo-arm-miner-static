@@ -125,13 +125,11 @@ jobs:
 
       - name: Build primo-arm-miner (zig + musl 1.2.5 static)
         run: |
-          LIBCXX_LIB=$(find /usr/lib/llvm-* /usr/lib -name "libc++.a" 2>/dev/null | head -1 | xargs dirname)
-          echo "LIBCXX_LIB=$LIBCXX_LIB"
           make -j$(nproc) \
             CC="zig cc -target aarch64-linux-musl" \
             CXX="zig c++ -target aarch64-linux-musl" \
             PRIMO_LINKER=lld \
-            LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib -L/usr/local/musl-1.2.5/lib -L${LIBCXX_LIB} -lssl -lcrypto" \
+            LDFLAGS="-static -fuse-ld=lld -L/usr/local/musl/lib -L/usr/local/musl-1.2.5/lib -lssl -lcrypto" \
             CPPFLAGS="-I/usr/local/musl/include -I./include -I./src -Ithird_party/RandomX/src"
 
       - name: Verifikasi binary static tanpa DT_NEEDED
