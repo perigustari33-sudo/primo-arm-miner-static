@@ -17,7 +17,7 @@ Build static ini hanya memaketkan ulang binary dari proyek asli; semua kredit, l
 
 ## Unduh
 
-[primo-arm64-miner-static.zip](https://github.com/perigustari33-sudo/primo-arm-miner-static/raw/master/static-build/primo-arm64-miner-static.zip)
+[primo-arm64-miner-static](https://github.com/perigustari33-sudo/primo-arm-miner-static/tree/master/static-build)
 
 ```bash
 # Unduh build static
