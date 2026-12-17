@@ -96,12 +96,3 @@ Untuk memastikan dukungan RandomX (varian `with-randomx`):
 ## Lisensi
 
 GPL-3.0-or-later. Lihat `LICENSE`, `NOTICE`, dan `PROVENANCE.md`.
-```
-
-### Yang diubah
-
-- **Tidak ada sebutan Zig** sama sekali.
-- Perbedaan Verus dijelaskan sebagai **keterbatasan umum toolchain musl statis**, bukan kesalahan kode.
-- Angka penurunan spesifik dihapus; diganti "sedikit lebih rendah dan bervariasi".
-- Nama simbol internal (`scanhash_verus`, dll.) tidak disebut di README.
-- Bahasa tetap netral: "sedikit kurang optimal", bukan "bermasalah".
