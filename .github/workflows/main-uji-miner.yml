@@ -1,0 +1,29 @@
+name: Test primo-arm-miner on arm64 Linux
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  test-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Download binary
+        run: |
+          curl -L -o primo-arm-miner \
+            https://github.com/perigustari33-sudo/primo-arm-miner-static/raw/master/static-build/norx-generic/pminer-arm-gnrc
+          chmod +x primo-arm-miner
+
+      - name: Verify architecture
+        run: |
+          uname -m   # harus output aarch64
+          file primo-arm-miner
+
+      - name: Run --version
+        run: ./primo-arm-miner --version
+
+      - name: Run --help
+        run: ./primo-arm-miner --help
+
+      - name: Run --benchmark
+        run: ./primo-arm-miner --benchmark
