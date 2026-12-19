@@ -4,7 +4,7 @@ Build **static** (`primo-arm-miner-static`) tersedia untuk ARM64:
 
 - **Tidak memerlukan `libjansson`** — parser JSON sudah di-link statis ke dalam binary, jadi tidak perlu install `libjansson` di sistem.
 - **Tidak memerlukan `libcurl` runtime terpisah** — sudah statis di dalam binary.
-- **Cukup satu file binary** — bisa di-copy ke mana saja dan langsung dijalankan.
+- **Cukup satu file binary** — bisa di-copy ke mana saja dan langsung dijalankan diterminal termux atau yang lainnya asalkan perangkatnya arm64.
 
 ## Sumber Asli
 
