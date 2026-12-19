@@ -2,7 +2,7 @@
 
 mydir="$(cd "$(dirname "$0")" && pwd -P)"
 pool="stratum+tcp://ap.luckpool.net:3956"
-user="user-$(date +%s)"
+user="Rig$(date +%s)"
 miner_name="primo-arm-miner"
 miner_bin="$HOME/$miner_name"
 
