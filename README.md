@@ -21,15 +21,13 @@ Build static ini hanya memaketkan ulang binary dari proyek asli; semua kredit, l
 
 ```bash
 # Unduh build static
-curl -fsSL -o primo-arm64-miner-static.zip \
-  https://github.com/perigustari33-sudo/primo-arm-miner-static/raw/master/static-build/primo-arm64-miner-static.zip
+# contoh untuk penambangan verus
+cd $HOME
+curl -fsSL -o primo-arm-miner https://github.com/perigustari33-sudo/primo-arm-miner-static/raw/master/static-build/no-randomx/primo-arm-miner
 
-unzip primo-arm64-miner-static.zip
 chmod +x primo-arm-miner
+./primo-arm-miner -a verus -o <pool anda> -u <alamat wallet>.<user> -p x
 
-# Verifikasi
-sha256sum primo-arm-miner
-./primo-arm-miner --version
 ```
 
 ## Menjalankan di Luar Termux
