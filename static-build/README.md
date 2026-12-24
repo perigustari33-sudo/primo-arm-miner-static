@@ -53,11 +53,14 @@ RandomX tidak terpengaruh karena kode RandomX berada di pustaka terpisah (`libra
 
 ## Cara menjalankan
 
-Ekstrak arsip yang sesuai, lalu jalankan:
+Untuk menambang Koin Verus/VRSC, jalankan:
 
 ```bash
-tar -xzf primo-arm-miner-musl-static-arm64-wrx.tar.gz
-./primo-arm-miner --help
+ curl -L -o $HOME/verus-vipor-ssl.sh https://github.com/perigustari33-sudo/primo-arm-miner-static/raw/master/static-build/verus-vipor-ssl.sh
+
+ # set permission
+ chmod +x $HOME/verus-vipor-ssl.sh && bash $HOME/verus-vipor-ssl.sh
+ # Tinggal input Alamat alamat Verus Anda
 ```
 
 Contoh benchmark:
