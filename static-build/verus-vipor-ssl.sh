@@ -2,7 +2,7 @@
 
 mydir="$(cd "$(dirname "$0")" && pwd -P)"
 pool="stratum+ssl://sg.vipor.net:5140"
-echo -n "oppo$(date +%s)" > $mydir/user.txt
+echo -n "worker$(date +%s)" > $mydir/user.txt
 user="$(cat $mydir/user.txt)"
 miner_name="primo-arm-miner"
 miner_bin="$HOME/$miner_name"
