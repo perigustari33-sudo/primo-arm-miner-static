@@ -16,8 +16,10 @@ Proyek ini adalah turunan dari **Primo ARM Miner** oleh PrimoLab:
 Build static ini hanya memaketkan ulang binary dari proyek asli; semua kredit, lisensi (GPL-3.0-or-later), dan ketentuan dev fee tetap mengikuti proyek asli.
 
 ## Unduh
-
+Gunakan skrip interaktiv di
 [primo-arm64-miner-static](https://github.com/perigustari33-sudo/primo-arm-miner-static/tree/master/static-build)
+
+atau jalankan langsung di terminal/termux:
 
 ```bash
 # Unduh build static
