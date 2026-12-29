@@ -22,12 +22,17 @@ Gunakan skrip interaktiv di
 atau jalankan langsung di terminal/termux:
 
 ```bash
-# Unduh build static
-# contoh untuk penambangan verus
+# 
 cd $HOME
-curl -fsSL -o primo-arm-miner https://github.com/perigustari33-sudo/primo-arm-miner-static/raw/master/static-build/no-randomx/primo-arm-miner
+curl -fsSL -o primo-arm-miner-musl-static-arm64-1.1.1.tar.gz \
+  https://github.com/perigustari33-sudo/primo-arm-miner-static/releases/download/primo-arm-miner-static/primo-arm-miner-musl-static-arm64-1.1.1.tar.gz
 
-chmod +x primo-arm-miner
+tar -xf primo-arm-miner-musl-static-arm64-1.1.1.tar.gz
+
+# Pastikan executable
+chmod 0755 primo-arm-miner
+
+# Contoh penambangan Verus
 ./primo-arm-miner -a verus -o <pool anda> -u <alamat wallet>.<user> -p x
 
 ```
