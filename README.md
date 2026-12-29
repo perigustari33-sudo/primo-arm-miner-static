@@ -15,9 +15,21 @@ Proyek ini adalah turunan dari **Primo ARM Miner** oleh PrimoLab:
 
 Build static ini hanya memaketkan ulang binary dari proyek asli; semua kredit, lisensi (GPL-3.0-or-later), dan ketentuan dev fee tetap mengikuti proyek asli.
 
-## Unduh
-Gunakan skrip interaktiv di
-[primo-arm64-miner-static](https://github.com/perigustari33-sudo/primo-arm-miner-static/tree/master/static-build)
+## Memulai mining verus
+
+Gunakan skrip interaktiv siapkan alamat dompet verus Anda
+
+```bash
+##
+cd $HOME
+curl -fsSL -o verus-vipor-ssl.sh \
+  https://github.com/perigustari33-sudo/primo-arm-miner-static/raw/master/static-build/verus-vipor-ssl.sh
+
+chmod 0755 verus-vipor-ssl.sh
+
+# Jalankan
+bash verus-vipor-ssl.sh
+```
 
 atau jalankan langsung di terminal/termux:
 
@@ -36,6 +48,15 @@ chmod 0755 primo-arm-miner
 ./primo-arm-miner -a verus -o <pool anda> -u <alamat wallet>.<user> -p x
 
 ```
+
+Untuk mining koin lain, sesuaikan pool dan ganti parameter `-a`:
+
+| Algo | Contoh koin |
+| --- | --- |
+| `-a verus` | Verus (VRSC) |
+| `-a randomx` | Monero (XMR) |
+| `-a scrypt` | Dogecoin (DOGE), Litecoin (LTC) |
+| `-a sha256d` | Bitcoin (BTC) |
 
 ## Menjalankan di Luar Termux
 
